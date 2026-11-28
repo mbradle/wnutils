@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 from lxml import etree
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from matplotlib import cm
 from matplotlib.colors import LogNorm
 from matplotlib import animation
 import numpy as np
@@ -171,6 +170,11 @@ class Reaction(wb.Base):
         hi = np.searchsorted(t, t_9)
         if t[hi] == t_9:
             return rates[hi], factors[hi]
+        return self._interpolate_starlib(t_9, hi, zero_policy, require_factor)
+
+    def _interpolate_starlib(self, t_9, hi, zero_policy, require_factor):
+        t, rates = self.data["t9"], self.data["rate"]
+        factors = self.data["factor_uncertainty"]
         lo = hi - 1
         weight = (t_9 - t[lo]) / (t[hi] - t[lo])
         if rates[lo] == 0 and rates[hi] == 0:
@@ -641,14 +645,15 @@ class Xml(wb.Base):
         for field in fields:
             result[field] = result[field][ind]
         t, rates = result["t9"], result["rate"]
+        if len(t) < (2 if rate_table.tag == "starlib_rate_table" else 1):
+            raise ValueError("Invalid rate table points.")
         if (
-            len(t) < (2 if rate_table.tag == "starlib_rate_table" else 1)
-            or not np.all(np.isfinite(t))
+            not np.all(np.isfinite(t))
             or np.any(t <= 0)
             or np.any(np.diff(t) <= 0)
-            or not np.all(np.isfinite(rates))
-            or np.any(rates < 0)
         ):
+            raise ValueError("Invalid rate table points.")
+        if not np.all(np.isfinite(rates)) or np.any(rates < 0):
             raise ValueError("Invalid rate table points.")
         for field in fields[2:]:
             values = result[field]
@@ -771,6 +776,22 @@ class Xml(wb.Base):
 
         return result
 
+    @staticmethod
+    def _index_zone_properties(zone):
+        result = {}
+        for node in zone.findall("optional_properties/property"):
+            name, tag1, tag2 = (
+                node.get("name"),
+                node.get("tag1"),
+                node.get("tag2"),
+            )
+            result.setdefault((name,), node)
+            if tag1 is not None:
+                result.setdefault((name, tag1), node)
+                if tag2 is not None:
+                    result.setdefault((name, tag1, tag2), node)
+        return result
+
     def get_properties(self, properties, zone_xpath=" "):
         """Method to retrieve properties in specified zones in an xml file
 
@@ -808,29 +829,10 @@ class Xml(wb.Base):
         zones = self._get_zones(zone_xpath)
 
         for zone in zones:
-            by_name = {}
-            by_name_tag1 = {}
-            by_name_tag1_tag2 = {}
-
-            for node in zone.findall("optional_properties/property"):
-                name = node.get("name")
-                tag1 = node.get("tag1")
-                tag2 = node.get("tag2")
-                by_name.setdefault(name, node)
-                if tag1 is not None:
-                    by_name_tag1.setdefault((name, tag1), node)
-                    if tag2 is not None:
-                        by_name_tag1_tag2.setdefault((name, tag1, tag2), node)
-
+            index = self._index_zone_properties(zone)
             for prop in properties:
                 tup = properties_t[prop]
-
-                if len(tup) == 1:
-                    data = by_name.get(tup[0])
-                elif len(tup) == 2:
-                    data = by_name_tag1.get(tup)
-                else:
-                    data = by_name_tag1_tag2.get(tup)
+                data = index.get(tup)
 
                 if data is None:
                     raise KeyError(
@@ -1597,7 +1599,7 @@ class Xml(wb.Base):
             ``imParams`` (:obj:`dict`, optional): A dictionary of
             :obj:`matplotlib.pyplot.imshow` options to be applied to the
             movie.  The default is equivalent to calling with
-            imParams={'origin':'lower', 'cmap': cm.BuPu, 'norm': LogNorm(),
+            imParams={'origin':'lower', 'cmap': plt.get_cmap('BuPu'), 'norm': LogNorm(),
             'vmin': 1.e-10, 'vmax': 1}.  `cm` in this call is the
             :obj:`matplotlib.cm` namespace.  Any or all of these options
             can be overridden or others added by
@@ -1641,7 +1643,9 @@ class Xml(wb.Base):
         if "origin" not in imParams:
             imParams = self._merge_dicts({"origin": "lower"}, imParams)
         if "cmap" not in imParams:
-            imParams = self._merge_dicts({"cmap": cm.BuPu}, imParams)
+            imParams = self._merge_dicts(
+                {"cmap": plt.get_cmap("BuPu")}, imParams
+            )
         if "norm" not in imParams:
             imParams = self._merge_dicts({"norm": LogNorm()}, imParams)
         if "vmin" not in imParams:

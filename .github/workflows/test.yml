@@ -32,7 +32,9 @@ jobs:
       - name: Build and verify wheel contents
         if: matrix.python-version == '3.x'
         run: |
+          expected_version=$(python -c "import runpy; print(runpy.run_path('wnutils/__about__.py')['__version__'])")
+          export EXPECTED_WNUTILS_VERSION="$expected_version"
           python -m build
           python -m pip install --force-reinstall --no-deps dist/*.whl
           cd /tmp
-          python -I -c "from importlib.resources import files; import wnutils; schemas = files('wnutils') / 'xsd_pub'; assert (schemas / 'catalog').is_file(); assert (schemas / 'libnucnet.xsd').is_file(); assert (schemas / 'xml.xsd').is_file(); assert (schemas / 'README.md').is_file(); assert (schemas / 'W3C_LICENSE.txt').is_file(); assert wnutils.__version__ == '4.0.1'"
+          python -I -c "from importlib.resources import files; import os; import wnutils; schemas = files('wnutils') / 'xsd_pub'; assert (schemas / 'catalog').is_file(); assert (schemas / 'libnucnet.xsd').is_file(); assert (schemas / 'xml.xsd').is_file(); assert (schemas / 'README.md').is_file(); assert (schemas / 'W3C_LICENSE.txt').is_file(); assert wnutils.__version__ == os.environ['EXPECTED_WNUTILS_VERSION']"

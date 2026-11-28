@@ -555,7 +555,11 @@ class Base:
 
         """
 
-        return f"time (s) = {props['time'][i]:8.2e}, $T_9$ = {props['t9'][i]:5.2f}, rho (g/cc) = {props['rho'][i]:8.2e}"
+        return (
+            f"time (s) = {props['time'][i]:8.2e}, "
+            f"$T_9$ = {props['t9'][i]:5.2f}, "
+            f"rho (g/cc) = {props['rho'][i]:8.2e}"
+        )
 
     def make_time_title_str(self, time):
         """Method to create a default title string.

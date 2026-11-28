@@ -213,8 +213,9 @@ class H5(wnb.Base):
 
         for i, group_name in enumerate(groups):
             zone_index = self._get_group_zone_labels_hash(group_name)[zone]
-            mass_fractions = self.get_group_mass_fractions(group_name)
-            values = mass_fractions[zone_index, selected_columns]
+            values = self.get_group_mass_fractions(group_name)[
+                zone_index, selected_columns
+            ]
             for name, column in columns.items():
                 result[name][i] = values[column_positions[column]]
 
