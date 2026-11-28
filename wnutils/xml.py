@@ -10,7 +10,7 @@ from matplotlib import cm
 from matplotlib.colors import LogNorm
 from matplotlib import animation
 import numpy as np
-from scipy.interpolate import interp1d
+from scipy.interpolate import CubicSpline
 import wnutils.base as wb
 
 _SCHEMA_DIRECTORY = Path(__file__).parent / "xsd_pub"
@@ -20,6 +20,7 @@ _ROOT_SCHEMAS = {
     "nuclear_network": "libnucnet__net.xsd",
     "zone_data": "zone_data.xsd",
     "libnucnet_input": "libnucnet.xsd",
+    "nucnet": "libnucnet.xsd",
 }
 _LOCAL_SCHEMA_FILES = frozenset(
     {
@@ -31,6 +32,38 @@ _LOCAL_SCHEMA_FILES = frozenset(
         "zone_data_types.xsd",
     }
 )
+
+
+def _read_optional_properties(node):
+    result = {}
+    for prop in node.findall("optional_properties/property"):
+        name, tag1, tag2 = prop.get("name"), prop.get("tag1"), prop.get("tag2")
+        key = (
+            (name, tag1, tag2)
+            if tag2 is not None
+            else ((name, tag1) if tag1 is not None else name)
+        )
+        if key in result:
+            raise ValueError(f"Duplicate optional property: {key!r}.")
+        result[key] = prop.text or ""
+    return result
+
+
+def _write_optional_properties(node, properties):
+    if not properties:
+        return
+    container = etree.SubElement(node, "optional_properties")
+    for key, value in properties.items():
+        parts = key if isinstance(key, tuple) else (key,)
+        if not 1 <= len(parts) <= 3 or parts[0] is None:
+            raise ValueError(
+                "Property names must contain one to three elements."
+            )
+        prop = etree.SubElement(container, "property", name=str(parts[0]))
+        for name, tag in zip(("tag1", "tag2"), parts[1:]):
+            if tag is not None:
+                prop.set(name, str(tag))
+        prop.text = str(value)
 
 
 class _LocalSchemaResolver(etree.Resolver):
@@ -84,33 +117,132 @@ class Reaction(wb.Base):
         self.nuclide_products = []
         self.source = ""
         self.data = {}
+        self.optional_properties = {}
 
     def _compute_rate_table_rate_interpolation(self, t_9):
-        _t = self.data["t9"]
-        _lr = np.log10(self.data["rate"])
-        sef = self.data["sef"]
-
-        if t_9 < _t[0]:
-            return np.power(10.0, _lr[0]) * sef[0]
-        if t_9 > _t[len(_t) - 1]:
-            return np.power(10.0, _lr[len(_t) - 1]) * sef[len(_t) - 1]
-
-        if len(_t) <= 3:
-            _f1 = interp1d(_t, _lr, kind="linear")
-            _f2 = interp1d(_t, sef, kind="linear")
-            return np.power(10.0, _f1(t_9)) * _f2(t_9)
-
-        _f1 = interp1d(_t, _lr, kind="cubic")
-        _f2 = interp1d(_t, sef, kind="cubic")
-        return np.power(10.0, _f1(t_9)) * _f2(t_9)
+        t = self.data["t9"]
+        rate = self.data["rate"]
+        if not np.isfinite(t_9) or t_9 < 0:
+            raise ValueError("T9 must be finite and nonnegative.")
+        if t_9 <= t[0]:
+            return rate[0]
+        if t_9 >= t[-1]:
+            return rate[-1]
+        sef = self.data.get("sef", np.ones(len(t)))
+        values = np.log10(rate + 1e-300) + np.log10(sef + 1e-300)
+        value = (
+            np.interp(t_9, t, values)
+            if len(t) == 2
+            else CubicSpline(t, values, bc_type="natural")(t_9)
+        )
+        with np.errstate(over="ignore"):
+            result = np.power(10.0, value)
+        if not np.isfinite(result):
+            raise OverflowError("Rate table calculation is nonfinite.")
+        return result
 
     def _compute_rate_table_rate(self, t_9):
         if isinstance(t_9, Real):
             return self._compute_rate_table_rate_interpolation(t_9)
-
         return np.array(
             [self._compute_rate_table_rate_interpolation(x) for x in t_9]
         )
+
+    def _evaluate_starlib(
+        self, t_9, zero_policy, endpoint_policy, require_factor
+    ):
+        if zero_policy not in ("linear_rate", "error"):
+            raise ValueError("Invalid STARLIB zero policy.")
+        if endpoint_policy not in ("clamp", "error", "zero"):
+            raise ValueError("Invalid STARLIB endpoint policy.")
+        if not np.isfinite(t_9) or t_9 <= 0:
+            raise ValueError("T9 must be finite and positive.")
+        t, rates = self.data["t9"], self.data["rate"]
+        factors = self.data["factor_uncertainty"]
+        if t_9 < t[0] or t_9 > t[-1]:
+            if endpoint_policy == "error":
+                raise ValueError("T9 outside STARLIB table.")
+            if endpoint_policy == "zero":
+                return 0.0, 1.0
+        if t_9 <= t[0]:
+            return rates[0], factors[0]
+        if t_9 >= t[-1]:
+            return rates[-1], factors[-1]
+        hi = np.searchsorted(t, t_9)
+        if t[hi] == t_9:
+            return rates[hi], factors[hi]
+        lo = hi - 1
+        weight = (t_9 - t[lo]) / (t[hi] - t[lo])
+        if rates[lo] == 0 and rates[hi] == 0:
+            return 0.0, 1.0
+        if rates[lo] == 0 or rates[hi] == 0:
+            if zero_policy == "error":
+                raise ValueError(
+                    "STARLIB zero-to-positive interval is forbidden."
+                )
+            if require_factor:
+                raise ValueError(
+                    "STARLIB uncertainty is undefined in a zero-to-positive interval."
+                )
+            return rates[lo] * (1 - weight) + rates[hi] * weight, 1.0
+        rate = np.exp(
+            np.log(rates[lo]) * (1 - weight) + np.log(rates[hi]) * weight
+        )
+        factor = np.exp(
+            np.log(factors[lo]) * (1 - weight) + np.log(factors[hi]) * weight
+        )
+        return rate, factor
+
+    def _compute_starlib_rate(
+        self, t_9, variation, zero_policy, endpoint_policy
+    ):
+        if not np.isfinite(variation):
+            raise ValueError("STARLIB variation must be finite.")
+        if not isinstance(t_9, Real):
+            return np.array(
+                [
+                    self._compute_starlib_rate(
+                        x, variation, zero_policy, endpoint_policy
+                    )
+                    for x in t_9
+                ]
+            )
+        rate, factor = self._evaluate_starlib(
+            t_9, zero_policy, endpoint_policy, variation != 0
+        )
+        if rate == 0 or variation == 0 or factor == 1:
+            return rate
+        with np.errstate(over="ignore", under="ignore"):
+            result = np.exp(np.log(rate) + variation * np.log(factor))
+        if not np.isfinite(result):
+            raise OverflowError("Varied STARLIB rate overflow.")
+        return result
+
+    def starlib_factor_uncertainty(self, t_9, *, endpoint_policy="clamp"):
+        """Return the interpolated STARLIB factor for a positive median rate.
+
+        A zero median or a zero-to-positive interval has no defined factor.
+        ``endpoint_policy`` may be ``clamp``, ``error``, or ``zero``.
+        """
+        if self.data["type"] != "starlib_rate_table":
+            raise ValueError("Reaction does not have a STARLIB rate table.")
+        if not isinstance(t_9, Real):
+            return np.array(
+                [
+                    self.starlib_factor_uncertainty(
+                        x, endpoint_policy=endpoint_policy
+                    )
+                    for x in t_9
+                ]
+            )
+        rate, factor = self._evaluate_starlib(
+            t_9, "linear_rate", endpoint_policy, True
+        )
+        if rate == 0:
+            raise ValueError(
+                "STARLIB uncertainty is undefined at a zero rate."
+            )
+        return factor
 
     def _compute_non_smoker_fit_rate_for_fit(self, fit, t_9):
         def non_smoker_function(fit, t_9):
@@ -143,7 +275,15 @@ class Reaction(wb.Base):
 
         return self._compute_non_smoker_fit_rate_for_fit(self.data, t_9)
 
-    def compute_rate(self, t_9, user_funcs=None):
+    def compute_rate(
+        self,
+        t_9,
+        user_funcs=None,
+        *,
+        variation=0.0,
+        zero_policy="linear_rate",
+        endpoint_policy="clamp",
+    ):
         """Method to compute rate for a reaction at input t9.
 
         Args:
@@ -153,15 +293,35 @@ class Reaction(wb.Base):
             ``user_funcs`` (:obj:`dict`, optional):  A dictionary of
             user-defined functions associated with a user_rate key.
 
+            ``variation`` (:obj:`float`): STARLIB variation in units of
+            the logarithmic uncertainty; defaults to zero.
+
+            ``zero_policy`` (:obj:`str`): STARLIB zero-to-positive interval
+            behavior: ``linear_rate`` (default) or ``error``.
+
+            ``endpoint_policy`` (:obj:`str`): STARLIB out-of-range behavior:
+            ``clamp`` (default), ``error``, or ``zero``.
+
         Returns:
             :obj:`float`: The computed rate.
 
         """
 
+        if self.data["type"] != "starlib_rate_table" and (
+            variation != 0
+            or zero_policy != "linear_rate"
+            or endpoint_policy != "clamp"
+        ):
+            raise ValueError("STARLIB options require a STARLIB rate table.")
+
         if self.data["type"] == "single_rate":
             return self.data["rate"]
-        if self.data["type"] == "rate_table":
+        if self.data["type"] in ("rate_table", "plain_rate_table"):
             return self._compute_rate_table_rate(t_9)
+        if self.data["type"] == "starlib_rate_table":
+            return self._compute_starlib_rate(
+                t_9, variation, zero_policy, endpoint_policy
+            )
         if self.data["type"] == "non_smoker_fit":
             return self._compute_non_smoker_fit_rate(t_9)
         if self.data["type"] == "user_rate":
@@ -254,6 +414,7 @@ class Xml(wb.Base):
 
     def _get_state_data(self, state_data, node):
         data = {}
+        data["optional_properties"] = _read_optional_properties(node)
         data["state"] = node.get("id", "")
         data["source"] = node.findtext("source", default="")
         data["mass excess"] = float(node.findtext("mass_excess"))
@@ -404,6 +565,7 @@ class Xml(wb.Base):
                 if not _r.is_non_nuclide_reaction_element_string(product.text):
                     _r.nuclide_products.append(product.text)
 
+            _r.optional_properties = _read_optional_properties(reaction_node)
             _r.data = self._get_reaction_data(reaction_node)
 
             result.append(_r)
@@ -466,18 +628,34 @@ class Xml(wb.Base):
         result = {}
         result["type"] = rate_table.tag
         table = rate_table.xpath("point")
-        result["t9"] = np.zeros(len(table))
-        result["rate"] = np.zeros(len(table))
-        result["sef"] = np.zeros(len(table))
-        for i, elem in enumerate(table):
-            result["t9"][i] = float((elem.xpath("t9")[0].text).strip())
-            result["rate"][i] = float((elem.xpath("rate")[0].text).strip())
-            result["sef"][i] = float((elem.xpath("sef")[0].text).strip())
-
+        fields = ["t9", "rate"]
+        if rate_table.tag == "rate_table":
+            fields.append("sef")
+        elif rate_table.tag == "starlib_rate_table":
+            fields.append("factor_uncertainty")
+        for field in fields:
+            result[field] = np.array(
+                [float(point.findtext(field)) for point in table]
+            )
         ind = result["t9"].argsort()
-        result["t9"] = result["t9"][ind]
-        result["rate"] = result["rate"][ind]
-        result["sef"] = result["sef"][ind]
+        for field in fields:
+            result[field] = result[field][ind]
+        t, rates = result["t9"], result["rate"]
+        if (
+            len(t) < (2 if rate_table.tag == "starlib_rate_table" else 1)
+            or not np.all(np.isfinite(t))
+            or np.any(t <= 0)
+            or np.any(np.diff(t) <= 0)
+            or not np.all(np.isfinite(rates))
+            or np.any(rates < 0)
+        ):
+            raise ValueError("Invalid rate table points.")
+        for field in fields[2:]:
+            values = result[field]
+            if not np.all(np.isfinite(values)) or np.any(
+                values < (1 if field == "factor_uncertainty" else 0)
+            ):
+                raise ValueError(f"Invalid {field} values.")
 
         return result
 
@@ -518,9 +696,10 @@ class Xml(wb.Base):
         if non_smoker:
             return self._get_non_smoker_data(non_smoker[0])
 
-        rate_table = reaction_node.xpath("rate_table")
-        if rate_table:
-            return self._get_rate_table_data(rate_table[0])
+        for tag in ("rate_table", "plain_rate_table", "starlib_rate_table"):
+            rate_table = reaction_node.find(tag)
+            if rate_table is not None:
+                return self._get_rate_table_data(rate_table)
 
         single_rate = reaction_node.xpath("single_rate")
         if single_rate:
@@ -1563,6 +1742,7 @@ class New_Xml(wb.Base):
             "nuclear_network",
             "zone_data",
             "libnucnet_input",
+            "nucnet",
         ):
             raise ValueError(f"Invalid XML type: {xml_type!r}.")
         self._root = etree.Element(xml_type)
@@ -1570,7 +1750,7 @@ class New_Xml(wb.Base):
         if xml_type == "nuclear_network":
             etree.SubElement(self._root, "nuclear_data")
             etree.SubElement(self._root, "reaction_data")
-        elif xml_type == "libnucnet_input":
+        elif xml_type in ("libnucnet_input", "nucnet"):
             nuclear_network = etree.SubElement(self._root, "nuclear_network")
             etree.SubElement(nuclear_network, "nuclear_data")
             etree.SubElement(nuclear_network, "reaction_data")
@@ -1589,7 +1769,13 @@ class New_Xml(wb.Base):
             if direct_state is not None:
                 ground_state = etree.SubElement(states_element, "state")
                 ground_state.set("id", "g")
-                for tag in ("source", "mass_excess", "spin", "partf_table"):
+                for tag in (
+                    "optional_properties",
+                    "source",
+                    "mass_excess",
+                    "spin",
+                    "partf_table",
+                ):
                     child = nuclide_element.find(tag)
                     if child is not None:
                         ground_state.append(child)
@@ -1601,6 +1787,9 @@ class New_Xml(wb.Base):
         else:
             state_element = nuclide_element
 
+        _write_optional_properties(
+            state_element, nuclide.get("optional_properties", {})
+        )
         etree.SubElement(state_element, "source").text = str(nuclide["source"])
 
         etree.SubElement(state_element, "mass_excess").text = str(
@@ -1669,22 +1858,34 @@ class New_Xml(wb.Base):
         for product in reaction.products:
             etree.SubElement(reaction_element, "product").text = str(product)
 
+        _write_optional_properties(
+            reaction_element, reaction.optional_properties
+        )
+
         if reaction.data["type"] == "single_rate":
             etree.SubElement(reaction_element, "single_rate").text = str(
                 reaction.data["rate"]
             )
-        elif reaction.data["type"] == "rate_table":
-            rate_table_element = etree.SubElement(
-                reaction_element, "rate_table"
-            )
-            my_t9 = reaction.data["t9"]
-            my_rate = reaction.data["rate"]
-            my_sef = reaction.data["sef"]
-            for i, p_t9 in enumerate(my_t9):
+        elif reaction.data["type"] in (
+            "rate_table",
+            "plain_rate_table",
+            "starlib_rate_table",
+        ):
+            table_type = reaction.data["type"]
+            rate_table_element = etree.SubElement(reaction_element, table_type)
+            fields = ["t9", "rate"]
+            if table_type == "rate_table":
+                fields.append("sef")
+            elif table_type == "starlib_rate_table":
+                fields.append("factor_uncertainty")
+            if len({len(reaction.data[field]) for field in fields}) != 1:
+                raise ValueError("Rate table columns must have equal lengths.")
+            for i in range(len(reaction.data["t9"])):
                 point = etree.SubElement(rate_table_element, "point")
-                etree.SubElement(point, "t9").text = str(p_t9)
-                etree.SubElement(point, "rate").text = str(my_rate[i])
-                etree.SubElement(point, "sef").text = str(my_sef[i])
+                for field in fields:
+                    etree.SubElement(point, field).text = str(
+                        reaction.data[field][i]
+                    )
         elif reaction.data["type"] == "non_smoker_fit":
             nsf_element = etree.SubElement(reaction_element, "non_smoker_fit")
             for fit in reaction.data["fits"]:

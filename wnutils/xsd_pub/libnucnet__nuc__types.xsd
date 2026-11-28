@@ -57,8 +57,8 @@
 
 <xsd:schema
   xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-  xmlns:ndt="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__nuc__types/"
-  targetNamespace="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__nuc__types/"
+  xmlns:ndt="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__nuc__types/"
+  targetNamespace="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__nuc__types/"
 >
 
 <xsd:import
@@ -83,23 +83,30 @@
 </xsd:simpleType>
 
 <xsd:simpleType name="mass_type">
-  <xsd:restriction base="xsd:float"/>
+  <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
+  </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="spin_type">
   <xsd:restriction base="xsd:float">
     <xsd:minInclusive value="0.0"/>
+    <xsd:maxExclusive value="INF"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="log10_partf_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="t9_type">
-  <xsd:restriction base="xsd:float">
+  <xsd:restriction base="xsd:double">
     <xsd:minInclusive value="0.0"/>
+    <xsd:maxExclusive value="INF"/>
   </xsd:restriction>
 </xsd:simpleType>
 
@@ -119,7 +126,12 @@
     <xsd:element name="a" type="ndt:a_type" />
     <xsd:choice>
       <xsd:group ref="ndt:data"/>
-      <xsd:element name="states" type="ndt:states_type" />
+      <xsd:element name="states" type="ndt:states_type">
+        <xsd:unique name="unique_state_id">
+          <xsd:selector xpath="state"/>
+          <xsd:field xpath="@id"/>
+        </xsd:unique>
+      </xsd:element>
     </xsd:choice>
   </xsd:sequence>
   <xsd:attribute ref="xml:base"/>
@@ -127,12 +139,36 @@
 
 <xsd:group name="data">
   <xsd:sequence>
+    <xsd:element name="optional_properties" type="ndt:optional_properties_type"
+      minOccurs="0"/>
     <xsd:element name="source" type="ndt:source_type" minOccurs="0" />
     <xsd:element name="mass_excess" type="ndt:mass_type" />
     <xsd:element name="spin" type="ndt:spin_type" />
-    <xsd:element name="partf_table" type="ndt:partf_table_type" />
+    <xsd:element name="partf_table" type="ndt:partf_table_type">
+      <xsd:unique name="unique_partf_table_t9">
+        <xsd:selector xpath="point"/>
+        <xsd:field xpath="t9"/>
+      </xsd:unique>
+    </xsd:element>
   </xsd:sequence>
 </xsd:group>
+
+<xsd:complexType name="optional_properties_type">
+  <xsd:sequence>
+    <xsd:element name="property" type="ndt:property_type"
+      minOccurs="0" maxOccurs="unbounded"/>
+  </xsd:sequence>
+</xsd:complexType>
+
+<xsd:complexType name="property_type">
+  <xsd:simpleContent>
+    <xsd:extension base="xsd:string">
+      <xsd:attribute name="name" type="xsd:string" use="required"/>
+      <xsd:attribute name="tag1" type="xsd:string" use="optional"/>
+      <xsd:attribute name="tag2" type="xsd:string" use="optional"/>
+    </xsd:extension>
+  </xsd:simpleContent>
+</xsd:complexType>
 
 <xsd:complexType name="states_type">
   <xsd:sequence>
@@ -173,6 +209,7 @@
       minOccurs="1" maxOccurs="unbounded"
     />
   </xsd:sequence>
+  <xsd:attribute ref="xml:base"/>
 </xsd:complexType>
 
 </xsd:schema> 

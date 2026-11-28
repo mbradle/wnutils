@@ -166,13 +166,32 @@ the source by typing::
 
 You can also compute the rate for the reaction (among interacting multiplets
 and assuming one of the standard rate forms `single_rate`, `rate_table`,
-or `non_smoker_fit`) at a variety of temperatures by typing::
+`plain_rate_table`, `starlib_rate_table`, or `non_smoker_fit`) at a variety of temperatures by typing::
 
     >>> import numpy as np
     >>> t9s = np.power(10., np.linspace(-2,1))
     >>> for t9 in t9s:
     ...     print(t9, reac.compute_rate(t9))
     ...
+
+For STARLIB tables, `compute_rate` returns the nominal median by default.
+Use `variation` to calculate median times factor uncertainty raised to that
+power. The factor is interpolated logarithmically and can be retrieved with
+`starlib_factor_uncertainty`. For example::
+
+    >>> rate = reac.compute_rate(1.0, variation=1.0)
+    >>> factor = reac.starlib_factor_uncertainty(1.0)
+
+The `zero_policy` keyword accepts `linear_rate` (the default) or `error` for
+intervals with one zero rate. A nonzero variation is undefined in such an
+interval. The `endpoint_policy` keyword accepts `clamp` (the default),
+`error`, or `zero` for temperatures outside the table. Zero rates have no
+defined factor uncertainty. Both methods accept scalar temperatures or arrays.
+
+Nuclide dictionaries contain an `optional_properties` dictionary, and reaction
+properties are available in `reac.optional_properties`. Property keys are
+names or tuples containing a name and up to two tags; `None` represents an
+omitted first tag when the second tag is present.
 
 To compute the rate for user-defined rate functions, each defined with a
 `user_rate` `key`, first write a python routine for each rate function,

@@ -57,8 +57,8 @@
 
 <xsd:schema
   xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-  xmlns:zdt="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/zone_data_types/"
-  targetNamespace="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/zone_data_types/"
+  xmlns:zdt="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/zone_data_types/"
+  targetNamespace="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/zone_data_types/"
 >
 
 <xsd:import
@@ -81,7 +81,7 @@
 </xsd:simpleType>
 
 <xsd:simpleType name="x_type">
-  <xsd:restriction base="xsd:float">
+  <xsd:restriction base="xsd:double">
     <xsd:minInclusive value="0"/>
     <xsd:maxInclusive value="1"/>
   </xsd:restriction>
@@ -170,16 +170,23 @@
     <xsd:element
       name="mass_fractions"
       type="zdt:mass_fractions_type"
-    />
+    >
+      <!-- Unnamed and mixed named/unnamed duplicates require semantic checks. -->
+      <xsd:unique name="unique_named_mass_fraction_species">
+        <xsd:selector xpath="nuclide"/>
+        <xsd:field xpath="@name"/>
+      </xsd:unique>
+    </xsd:element>
   </xsd:sequence>
+  <!-- libnucnet assigns "0" to each omitted zone label. -->
   <xsd:attribute name="label1" type="zdt:zone_label_type"
-    use="optional"
+    use="optional" default="0"
   />
   <xsd:attribute name="label2" type="zdt:zone_label_type"
-    use="optional"
+    use="optional" default="0"
   />
   <xsd:attribute name="label3" type="zdt:zone_label_type"
-    use="optional"
+    use="optional" default="0"
   />
   <xsd:attribute ref="xml:base"/>
 </xsd:complexType>
@@ -192,6 +199,7 @@
       maxOccurs="unbounded"
     />
   </xsd:sequence>
+  <xsd:attribute ref="xml:base"/>
 </xsd:complexType>
 
 </xsd:schema> 

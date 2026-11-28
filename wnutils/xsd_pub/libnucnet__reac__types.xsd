@@ -56,8 +56,8 @@
 
 <xsd:schema
   xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-  xmlns:rdt="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types/"
-  targetNamespace="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types/"  
+  xmlns:rdt="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types/"
+  targetNamespace="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types/"
 >
 
 <xsd:import
@@ -89,8 +89,9 @@
   </xsd:restriction>
 </xsd:simpleType>
 
+<!-- Rates and temperatures use double precision; points may be unordered. -->
 <xsd:simpleType name="t9_type">
-  <xsd:restriction base="xsd:float">
+  <xsd:restriction base="xsd:double">
     <xsd:minInclusive value="1.e-11"/>
     <xsd:maxInclusive value="1.e8"/>
     <xsd:whiteSpace value="collapse"/>
@@ -98,22 +99,40 @@
 </xsd:simpleType>
 
 <xsd:simpleType name="rate_type">
-  <xsd:restriction base="xsd:float">
+  <xsd:restriction base="xsd:double">
+    <xsd:minInclusive value="0"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="sef_type">
-  <xsd:restriction base="xsd:float">
+  <xsd:restriction base="xsd:double">
+    <xsd:minInclusive value="0"/>
+    <xsd:maxExclusive value="INF"/>
+    <xsd:whiteSpace value="collapse"/>
+  </xsd:restriction>
+</xsd:simpleType>
+
+<!-- STARLIB rates are nonnegative; positive medians and factor uncertainties describe a lognormal approximation. -->
+<xsd:simpleType name="starlib_median_rate_type">
+  <xsd:restriction base="xsd:double">
+    <xsd:minInclusive value="0"/>
+    <xsd:maxExclusive value="INF"/>
+    <xsd:whiteSpace value="collapse"/>
+  </xsd:restriction>
+</xsd:simpleType>
+
+<xsd:simpleType name="factor_uncertainty_type">
+  <xsd:restriction base="xsd:double">
+    <xsd:minInclusive value="1"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="single_rate_type">
-  <xsd:restriction base="xsd:float">
-    <xsd:minInclusive value="0."/>
-    <xsd:whiteSpace value="collapse"/>
-  </xsd:restriction>
+  <xsd:restriction base="rdt:rate_type"/>
 </xsd:simpleType>
 
 <xsd:simpleType name="Zt_type">
@@ -142,42 +161,64 @@
 
 <xsd:simpleType name="Q_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="spint_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="spinf_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="Tfit_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
+  </xsd:restriction>
+</xsd:simpleType>
+
+<!-- TlowHf can use the legacy negative sentinel; fit limits must be positive. -->
+<xsd:simpleType name="fit_limit_type">
+  <xsd:restriction base="xsd:double">
+    <xsd:minExclusive value="0"/>
+    <xsd:maxExclusive value="INF"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="acc_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="a_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
 
 <xsd:simpleType name="data_type">
   <xsd:restriction base="xsd:float">
+    <xsd:minExclusive value="-INF"/>
+    <xsd:maxExclusive value="INF"/>
     <xsd:whiteSpace value="collapse"/>
   </xsd:restriction>
 </xsd:simpleType>
@@ -192,6 +233,7 @@
       minOccurs="0" maxOccurs="unbounded"
     />
   </xsd:sequence>
+  <xsd:attribute ref="xml:base"/>
 </xsd:complexType>
 
 
@@ -206,8 +248,27 @@
     <xsd:element name="product" type="rdt:product_type"
       minOccurs="1" maxOccurs="unbounded"
     />
+    <xsd:element name="optional_properties" type="rdt:optional_properties_type"
+      minOccurs="0"/>
     <xsd:choice>
-      <xsd:element name="rate_table" type="rdt:rate_table_type"/>
+      <xsd:element name="rate_table" type="rdt:rate_table_type">
+        <xsd:unique name="unique_rate_table_t9">
+          <xsd:selector xpath="point"/>
+          <xsd:field xpath="t9"/>
+        </xsd:unique>
+      </xsd:element>
+      <xsd:element name="plain_rate_table" type="rdt:plain_rate_table_type">
+        <xsd:unique name="unique_plain_rate_table_t9">
+          <xsd:selector xpath="point"/>
+          <xsd:field xpath="t9"/>
+        </xsd:unique>
+      </xsd:element>
+      <xsd:element name="starlib_rate_table" type="rdt:starlib_rate_table_type">
+        <xsd:unique name="unique_starlib_rate_table_t9">
+          <xsd:selector xpath="point"/>
+          <xsd:field xpath="t9"/>
+        </xsd:unique>
+      </xsd:element>
       <xsd:element name="single_rate" type="rdt:single_rate_type"/>
       <xsd:element name="non_smoker_fit" type="rdt:non_smoker_fit_type"/>
       <xsd:element name="user_rate" type="rdt:user_rate_type"/>
@@ -229,6 +290,37 @@
     <xsd:element name="t9" type="rdt:t9_type" />
     <xsd:element name="rate" type="rdt:rate_type" />
     <xsd:element name="sef" type="rdt:sef_type" />
+  </xsd:sequence>
+</xsd:complexType>
+
+<!-- A plain table contains rates to use directly, with no SEF column. -->
+<xsd:complexType name="plain_rate_table_type">
+  <xsd:sequence>
+    <xsd:element name="point" type="rdt:plain_rate_point_type"
+      minOccurs="1" maxOccurs="unbounded"/>
+  </xsd:sequence>
+</xsd:complexType>
+
+<xsd:complexType name="plain_rate_point_type">
+  <xsd:sequence>
+    <xsd:element name="t9" type="rdt:t9_type"/>
+    <xsd:element name="rate" type="rdt:rate_type"/>
+  </xsd:sequence>
+</xsd:complexType>
+
+<!-- STARLIB points provide a median rate and a multiplicative uncertainty. -->
+<xsd:complexType name="starlib_rate_table_type">
+  <xsd:sequence>
+    <xsd:element name="point" type="rdt:starlib_rate_point_type"
+      minOccurs="2" maxOccurs="unbounded"/>
+  </xsd:sequence>
+</xsd:complexType>
+
+<xsd:complexType name="starlib_rate_point_type">
+  <xsd:sequence>
+    <xsd:element name="t9" type="rdt:t9_type"/>
+    <xsd:element name="rate" type="rdt:starlib_median_rate_type"/>
+    <xsd:element name="factor_uncertainty" type="rdt:factor_uncertainty_type"/>
   </xsd:sequence>
 </xsd:complexType>
 
@@ -280,10 +372,10 @@
     <xsd:element name="TlowHf" type="rdt:Tfit_type"
       minOccurs="0" maxOccurs="1"
     />
-    <xsd:element name="Tlowfit" type="rdt:Tfit_type" />
+    <xsd:element name="Tlowfit" type="rdt:fit_limit_type" />
     <xsd:element
        name="Thighfit"
-       type="rdt:Tfit_type"
+       type="rdt:fit_limit_type"
        minOccurs="0" maxOccurs="1"
     />
     <xsd:element name="acc" type="rdt:acc_type"
@@ -319,7 +411,15 @@
        name="properties"
        type="rdt:properties_type"
        minOccurs="0"
-    />
+    >
+      <!-- XSD 1.0 ignores missing fields; readers also check absent tags. -->
+      <xsd:unique name="unique_fully_tagged_user_rate_property">
+        <xsd:selector xpath="property"/>
+        <xsd:field xpath="@name"/>
+        <xsd:field xpath="@tag1"/>
+        <xsd:field xpath="@tag2"/>
+      </xsd:unique>
+    </xsd:element>
   </xsd:sequence>
   <xsd:attribute name="key" type="xsd:string" use="required"/>
 </xsd:complexType>
@@ -331,6 +431,13 @@
       type="rdt:property_type"
       maxOccurs="unbounded"
     />
+  </xsd:sequence>
+</xsd:complexType>
+
+<xsd:complexType name="optional_properties_type">
+  <xsd:sequence>
+    <xsd:element name="property" type="rdt:property_type"
+      minOccurs="0" maxOccurs="unbounded"/>
   </xsd:sequence>
 </xsd:complexType>
 

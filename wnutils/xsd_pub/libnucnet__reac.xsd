@@ -56,8 +56,8 @@
 
 <xsd:schema
   xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-  xmlns:reac="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac/"
-  xmlns:rdt="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types/"
+  xmlns:reac="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac/"
+  xmlns:rdt="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types/"
 >
 
 <!--============================================================================
@@ -65,8 +65,8 @@
 //===========================================================================-->
 
 <xsd:import
-  namespace="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types/"
-  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types.xsd"
+  namespace="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types/"
+  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types.xsd"
 />  
 
 <!--============================================================================

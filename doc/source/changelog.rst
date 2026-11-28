@@ -4,6 +4,30 @@ Changelog
 All notable changes to this project will be documented in this file.  This
 project adheres to `Semantic Versioning <http://semver.org/spec/v2.0.0.html>`_.
 
+Version 5.0.0
+--------------
+
+Breaking:
+
+  * XML validation uses the updated libnucnet schemas, which impose new
+    constraints on numeric values, uniqueness, and other input data.
+  * Legacy reaction-rate tables now follow libnucnet interpolation: endpoint
+    rates omit the stellar enhancement factor, and interior values use a
+    natural cubic spline for three or more points. Computed rates may differ
+    from earlier versions.
+
+New:
+
+  * XML readers and writers support the ``nucnet`` root, nuclide and reaction
+    optional properties, and plain and STARLIB reaction-rate tables.
+  * STARLIB rates support uncertainty variation, configurable zero-transition
+    and endpoint policies, and retrieval of interpolated factor uncertainty.
+
+Internal:
+
+  * The vendored libnucnet schemas have been updated to upstream revision
+    ``bfefdcdaeac11cafc6fc481ca6a61a0a79a5268a``.
+
 Version 4.0.1
 --------------
 

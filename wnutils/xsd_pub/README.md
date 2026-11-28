@@ -7,7 +7,7 @@ fetch schemas or depend on mutable upstream schema state.
 The libnucnet schemas and `catalog` come from
 <https://bitbucket.org/mbradle/libnucnet_xsd>.
 
-Upstream commit: `d91368e70a789712de0724167e54d25d7cec3545`
+Upstream commit: `bfefdcdaeac11cafc6fc481ca6a61a0a79a5268a`
 
 The same revision is recorded in the repository-root `XSD_REVISION` file. The
 schema files retain their original GPL-2.0-or-later notices; wnutils distributes

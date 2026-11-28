@@ -277,6 +277,12 @@ rates (*rate* array) are given.  The *sef* is the *stellar enhancement
 factor*, which is the factor by which ground-state rate is increased in
 a stellar environment.  When no *sef* is given, set it to unity.
 
+A `plain_rate_table` uses `t9` and `rate` without `sef`. A
+`starlib_rate_table` uses `t9`, median `rate`, and `factor_uncertainty`
+arrays. Set optional nuclide properties in the nuclide dictionary under
+`optional_properties`, and reaction properties in the reaction’s
+`optional_properties` dictionary.
+
 Now confirm that the data have been updated by typing
 
     >>> print(reactions['n + f19 -> f20 + gamma'].source)

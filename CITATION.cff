@@ -5,7 +5,6 @@ authors:
   given-names: "Bradley Stewart"
   orcid: "https://orcid.org/0000-0001-6307-9818"
 title: "wnutils"
-version: 4.0.1
+version: 5.0.0
 doi: 10.5281/zenodo.15258550
-date-released: 2026-07-19
 url: "https://github.com/mbradle/wnutils"

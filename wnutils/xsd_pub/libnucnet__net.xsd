@@ -56,23 +56,26 @@
 
 <xsd:schema
   xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-  xmlns:ndt="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__nuc__types/"
-  xmlns:rdt="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types/"
-  xmlns:net="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__net/"
+  xmlns:ndt="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__nuc__types/"
+  xmlns:rdt="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types/"
+  xmlns:net="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__net/"
 >
 
 <!--============================================================================
 // Import types.
 //===========================================================================-->
 
+<xsd:import namespace="http://www.w3.org/XML/1998/namespace"
+  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/w3c_copy/2005/08/xml.xsd"/>
+
 <xsd:import
-  namespace="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__nuc__types/"
-  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__nuc__types.xsd"
+  namespace="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__nuc__types/"
+  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__nuc__types.xsd"
 />  
 
 <xsd:import
-  namespace="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types/"
-  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/2022-10-08/libnucnet__reac__types.xsd"
+  namespace="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types/"
+  schemaLocation="https://libnucnet.sourceforge.net/xsd_pub/2026-11-28/libnucnet__reac__types.xsd"
 />  
 
 <!--============================================================================
@@ -84,6 +87,7 @@
     <xsd:element name="nuclear_data" type="ndt:nuclear_data_type"/>
     <xsd:element name="reaction_data" type="rdt:reaction_data_type"/>
   </xsd:sequence>
+  <xsd:attribute ref="xml:base"/>
 </xsd:complexType>
 
 <!--============================================================================
